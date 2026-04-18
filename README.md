@@ -1,85 +1,136 @@
-# Zendesk ↔ Salla Order History Sync
+# Zendesk ↔ ClickUp Bridge (Bi-Directional Sync)
 
-Automation that syncs **Zendesk private internal notes** into the corresponding **Salla order timeline**, keeping customer order history unified across both systems.
+Automation that syncs **Zendesk tickets** and **ClickUp tasks** in both directions, ensuring operations, escalations, and internal communication stay aligned across both systems.
+
+---
 
 ## Problem
 
-- Support agents leave important internal notes inside Zendesk only.
-- Salla order history stays empty or outdated.
-- Ops / Fulfillment teams working inside Salla cannot see senstive customer interactions with CS team such as:
-  - Ticket ID
-  - Agent name
-  - Timestamp
-  - The actual internal note
-- This caused repeated questions, missing context, and operational mistakes.
+- Ops teams work inside ClickUp, while CS works inside Zendesk  
+- Important internal notes and updates get lost between systems  
+- No clear ownership or visibility across teams  
+- Manual copying of notes leads to:
+
+  - Missed updates  
+  - Delayed actions  
+  - Duplicate work  
+
+---
 
 ## Solution
 
-A Google Apps Script webhook that:
+A Google Apps Script automation that connects Zendesk and ClickUp with a structured, reliable sync:
 
-1. Listens to internal comments submitted inside Zendesk  
-2. Extracts the **Salla order number** (21xxxxxx) from the note  
-3. Formats a clean Salla note block:
-```
-#<ticket_id> | <agent_name> | <date>
-<cs_note_body>
-```
-4. Authenticates with Salla using:
-  - Client ID
-  - Client Secret
-  - Refresh token  
-5. Appends the note to **Salla order history** via the Merchant API  
-6. Ensures API tokens refresh automatically and remain valid
+### Zendesk → ClickUp
+
+- Detects internal notes in this format:
+clickup - <ORDER_NUMBER> - <comment text>
+
+- Creates or updates a ClickUp task
+- Assigns correct list based on escalation type
+- Syncs:
+  - Task description
+  - Tags (Ops reason)
+  - Attachments
+  - Comments
+
+### ClickUp → Zendesk
+- Listens to ClickUp webhooks
+- Syncs:
+  - Status updates → Zendesk ticket status  
+  - Comments → Zendesk internal notes  
+  - Attachments → Zendesk  
+
+---
 
 ## Tech Stack
 
 - Google Apps Script  
-- Zendesk Ticket Audits API  
-- Zendesk Users API  
-- Salla Merchant API (OAuth2)  
+- Zendesk API (Tickets, Comments, Users)  
+- ClickUp API (Tasks, Comments, Webhooks)  
+- CacheService + Script Properties (state & deduplication)
+
+---
 
 ## Key Features
 
-- Syncs Zendesk internal notes → Salla order history  
-- Automatically detects Salla order numbers (`21\d{6,}`)  
-- Supports multi-store tokens through Script Properties  
-- Clean, standardized formatting for Ops visibility  
-- Secure webhook using shared key authentication  
-- Full OAuth token refresh cycle for Salla
+- Full **bi-directional sync** between Zendesk and ClickUp  
+- Smart task routing (Forward / Reverse lists based on Ops reason)  
+- Internal note parsing (`clickup - ORDER - note`)  
+- Automatic task creation or linking  
+- Status synchronization (ClickUp ↔ Zendesk)  
+- Attachment syncing both ways  
+- Reopen logic for closed tasks/tickets  
+- Deduplication using cache + signatures  
+- Handles race conditions using locking  
+
+---
 
 ## How It Works (Flow)
 
-1. Zendesk triggers the webhook when an internal note is added  
+### Zendesk → ClickUp
+1. Internal note is added in Zendesk  
 2. Script:
-  - Validates webhook using shared key
-  - - Fetches note + agent
-    - - Detects Salla order ID  
-3. Script calls Salla API:
-  - Refresh token if expired
-  - - Append formatted note to order history  
-4. Returns:
-  - `SUCCESS` or `FAILED` + error reason (missing order, invalid token, etc.)
+   - Validates format  
+   - Extracts order number + note  
+   - Detects escalation type  
+3. Creates or updates ClickUp task:
+   - Adds description, tags, attachments  
+   - Links task to Zendesk ticket  
+
+---
+
+### ClickUp → Zendesk
+1. ClickUp webhook triggers on:
+   - Status change  
+   - New comment  
+2. Script:
+   - Finds linked Zendesk ticket  
+   - Posts internal note  
+   - Syncs status (e.g. Done → Solved)  
+
+---
 
 ## Configuration
 
-### Script Properties:
+### Script Properties
 
-  - `SALLA_TOKEN` or `SALLA_TOKENS_JSON`  
-  - `ZD_SUBDOMAIN`  
-  - `ZD_EMAIL`  
-  - `ZD_API_TOKEN`
-  - `ORDER_REGEX`  
-  - `SHARED_KEY`  
-  - Optional: `TZ` (default: Asia/Riyadh)
+- `ZENDESK_EMAIL`  
+- `ZENDESK_API_TOKEN`  
+- `ZD_SUBDOMAIN`  
+- `CLICKUP_API_TOKEN`  
+- `CLICKUP_LIST_FORWARD`  
+- `CLICKUP_LIST_REVERSE`  
+- `SHARED_KEY`  
+- `DONE_STATUSES` (e.g. done, closed, resolved)
 
-## Business Impact (Estimate)
+---
 
-- **60–80% reduction** in back-and-forth between CS and Ops  
-- Eliminates missing history inside Salla  
-- Creates a unified “source of truth” for all order notes  
-- Faster issue resolution since Ops sees everything instantly  
+## Data Format Requirement
+
+Zendesk internal notes must follow:
+clickup - <ORDER_NUMBER> - 
+
+Example:
+clickup - 21345678 - Customer requested replacement due to defect
+---
+
+## Business Impact
+
+- Eliminates manual copying between Zendesk and ClickUp  
+- Ensures Ops and CS always see the same information  
+- Faster escalation handling and resolution  
+- Clear ownership and task tracking  
+- Reduces errors and missed updates  
+
+---
 
 ## My Role
 
-As **Tech PM & Automation Architect**, I designed the cross-system workflow, implemented the API logic, secured authentication, and standardized the format used across all departments.
+As **Tech PM & Automation Architect**, I designed and implemented the full sync system, including:
 
+- Workflow architecture  
+- API integrations (Zendesk + ClickUp)  
+- Deduplication and state management  
+- Error handling and retry logic  
+- Operational structure for scalable use across teams  
